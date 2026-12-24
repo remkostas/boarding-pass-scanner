@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No network access: the browser itself blocks any attempt to send the photo anywhere. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <title>Flight Ticket Barcode Scanner</title>
 <meta name="author" content="Remko Stas">
 <meta name="description" content="A private, offline boarding-pass barcode scanner by Remko Stas. Reads PDF417 and Aztec boarding passes locally in your browser.">
@@ -170,13 +172,14 @@
     Barcode decoding by the open-source
     <a href="https://github.com/Sec-ant/zxing-wasm" target="_blank" rel="noopener">zxing-cpp / zxing-wasm</a>
     engine (MIT &amp; Apache-2.0). Full credits in THIRD-PARTY-NOTICES.md.<br>
-    <span style="opacity:.6">Build 2026-06-06d</span>
+    <span style="opacity:.6">v1.1.0</span>
   </footer>
 </div>
 
 <!-- Local, offline barcode engine: zxing-cpp compiled to WebAssembly -->
 <script src="lib/zxing-wasm-binary.js"></script>
 <script src="lib/zxing-reader.iife.js"></script>
+<script src="js/bcbp.js"></script>
 <script>
 (function(){
   const dropEl = document.getElementById('drop');
@@ -225,74 +228,11 @@
     statusEl.className = 'status' + (cls ? ' ' + cls : '');
   }
 
-  // --- IATA BCBP parser (M1 format) ---------------------------------------
-  const COMPARTMENT = {F:'First',A:'First',J:'Business',C:'Business',D:'Business',
-    I:'Business',Z:'Business',W:'Premium economy',P:'Premium economy',
-    Y:'Economy',B:'Economy',H:'Economy',K:'Economy',L:'Economy',M:'Economy',
-    N:'Economy',Q:'Economy',R:'Economy',S:'Economy',T:'Economy',U:'Economy',
-    V:'Economy',X:'Economy',G:'Economy',E:'Economy',O:'Economy'};
-  const STATUS = {0:'Ticket issued, not checked in',1:'Ticket issued, not checked in',
-    2:'Baggage checked, seat assigned',3:'Checked in',4:'Passed security',
-    8:'Boarding data passed, seat assigned'};
-
-  function julianToDate(jjj){
-    const day = parseInt(jjj,10);
-    if(isNaN(day) || day<1 || day>366) return null;
-    const now = new Date();
-    let best=null, bestDiff=Infinity;
-    for(let y=now.getFullYear()-1; y<=now.getFullYear()+1; y++){
-      const d=new Date(y,0,day);
-      const diff=Math.abs(d-now);
-      if(diff<bestDiff){bestDiff=diff;best=d;}
-    }
-    return best;
-  }
-  function fmtDate(d){
-    if(!d) return null;
-    return d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
-  }
-  function clean(s){return (s||'').trim();}
-
-  function parseBCBP(data){
-    if(!data || data[0] !== 'M') return null;
-    let p = 0;
-    const take = n => { const s = data.substr(p,n); p+=n; return s; };
-    const out = {legs:[]};
-    take(1);
-    const legCount = parseInt(take(1),10) || 1;
-    out.name = clean(take(20));
-    if(out.name.includes('/')){
-      const [last,first]=out.name.split('/');
-      out.namePretty = clean(first)+' '+clean(last);
-    } else out.namePretty = out.name;
-    out.eticket = take(1) === 'E';
-
-    for(let i=0;i<legCount;i++){
-      const leg={};
-      leg.pnr = clean(take(7));
-      leg.from = clean(take(3));
-      leg.to = clean(take(3));
-      leg.carrier = clean(take(3));
-      leg.flight = clean(take(5)).replace(/^0+/,'');
-      leg.julian = clean(take(3));
-      leg.date = fmtDate(julianToDate(leg.julian));
-      const comp = clean(take(1));
-      leg.compartment = comp; leg.cabin = COMPARTMENT[comp] || '';
-      leg.seat = clean(take(4)).replace(/^0+/,'');
-      leg.sequence = clean(take(5)).replace(/^0+/,'');
-      const st = clean(take(1));
-      leg.status = STATUS[st] || ('Status '+st);
-      const size = parseInt(take(2),16);   // variable field length (hex)
-      if(!isNaN(size)) take(size);
-      out.legs.push(leg);
-    }
-    return out;
-  }
-
   // --- Render --------------------------------------------------------------
   function field(label,val,big){
     if(val===''||val==null) return '';
-    return `<div class="field"><label>${label}</label><div class="val${big?' big':''}">${val}</div></div>`;
+    // Barcode contents are untrusted: always escape before building HTML.
+    return `<div class="field"><label>${label}</label><div class="val${big?' big':''}">${BCBP.escapeHtml(val)}</div></div>`;
   }
   function render(bcbp){
     headerEl.innerHTML =
@@ -300,7 +240,7 @@
       field('E-ticket', bcbp.eticket ? 'Yes' : 'No') +
       field('Legs', bcbp.legs.length);
     legsEl.innerHTML = bcbp.legs.map((l,i)=>{
-      const route = (l.from && l.to) ? `${l.from} &rarr; ${l.to}` : '';
+      const route = (l.from && l.to) ? `${l.from} \u2192 ${l.to}` : '';
       const flt = l.carrier ? `${l.carrier} ${l.flight}` : l.flight;
       const cabin = l.cabin ? `${l.cabin} (${l.compartment})` : l.compartment;
       return `<div class="leg">
@@ -390,8 +330,8 @@
     }
     const hit = res.hit;
     lastRaw = hit.text;
-    const bcbp = parseBCBP(lastRaw);
-    rawEl.innerHTML = `<b>Raw barcode (${hit.format||'?'}):</b><br>${lastRaw.replace(/</g,'&lt;')}`;
+    const bcbp = BCBP.parse(lastRaw);
+    rawEl.innerHTML = `<b>Raw barcode (${BCBP.escapeHtml(hit.format||'?')}):</b><br>${BCBP.escapeHtml(lastRaw)}`;
     rawEl.style.display='block';
     if(bcbp){ setStatus('Boarding pass decoded.','ok'); render(bcbp); }
     else{ setStatus('Barcode read, but it is not a standard boarding pass. Raw contents shown below.','ok'); }

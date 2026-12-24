@@ -11,7 +11,7 @@ attribution below. No code was copied without credit.
   build embedded as base64 text)
 - Author: Ze-Zheng Wu
 - Source: https://github.com/Sec-ant/zxing-wasm
-- Version: 3.1.0
+- Version: 3.1.9
 - License: MIT
 
 ```
