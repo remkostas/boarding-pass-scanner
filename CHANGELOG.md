@@ -8,6 +8,7 @@
 - Added: Content Security Policy that blocks all network requests
 - Added: parser tests and a GitHub Actions run
 - Updated: zxing-wasm 3.1.0 to 3.1.9
+- Changed: LICENSE holds only the MIT text, so GitHub recognises it; the engine credits stay in THIRD-PARTY-NOTICES.md
 
 ## v1.0 (2026-06-07)
 
