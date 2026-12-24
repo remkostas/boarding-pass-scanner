@@ -20,7 +20,7 @@ PDF417, Aztec, QR and Data Matrix are all supported.
 
 ## Why it is different
 
-- **Private by design.** Everything runs locally in your browser. The image never leaves your device and nothing is stored.
+- **Private by design.** Everything runs locally in your browser. The image never leaves your device and nothing is stored. The page's Content Security Policy blocks all network requests, so the browser enforces this.
 - **Fully offline.** The decoding engine is bundled inside the page, so it works with no internet connection. You can save the page and open it as a local file.
 - **No install, no backend, no tracking.** It is a single static page.
 
@@ -57,6 +57,8 @@ If you want to do the same, deploy your own copy (GitHub Pages works well) and s
 
 ```
 index.html                 the app
+js/bcbp.js                 boarding pass parser (IATA BCBP format)
+tests/                     parser tests, run with `npm test` (Node 22+)
 lib/zxing-reader.iife.js   decoding engine (zxing-wasm)
 lib/zxing-wasm-binary.js   engine WebAssembly, embedded as base64 text
 LICENSE                    MIT license for this project

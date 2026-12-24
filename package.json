@@ -1,0 +1,9 @@
+{
+  "name": "boarding-pass-scanner",
+  "version": "1.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  }
+}
